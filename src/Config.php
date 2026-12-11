@@ -98,7 +98,7 @@ class Config
             } catch (Exception) {
             }
         }
-        /** @phpstan-ignore assign.propertyType, argument.type */
+        /** @phpstan-ignore assign.propertyType */
         $this->config = array_merge($this->config, $ini, $neon);
 
         $dotenv = Dotenv::createImmutable(ROOT);

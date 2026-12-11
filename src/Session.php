@@ -24,7 +24,7 @@ class Session implements SessionInterface, SessionStorage
 
     private int $status = PHP_SESSION_NONE;
     private ?string $sessionId = null;
-    /** @var array<string,mixed>|null */
+    /** @var array<array-key,mixed>|null */
     private ?array $data = null;
     private int $ttl = 86400; // 1 day
     private string $path = '/';
@@ -138,7 +138,6 @@ class Session implements SessionInterface, SessionStorage
             $this->data = [];
             return;
         }
-        /** @phpstan-ignore assign.propertyType */
         $this->data = $decoded['data'];
         $_SESSION = $this->data;
     }

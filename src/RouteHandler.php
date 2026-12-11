@@ -295,8 +295,7 @@ class RouteHandler implements RequestHandlerInterface
                                     implode(
                                         '&',
                                         array_map(
-                                            fn (ReflectionType $type) => $type instanceof ReflectionNamedType ?
-                                          $type->getName() : 'unknown',
+                                            static fn (ReflectionNamedType $type) => $type->getName(),
                                             $subtype->getTypes(),
                                         ),
                                     )
