@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lsr\Core;
 
 use Lsr\Interfaces\RequestInterface;
+use Lsr\Interfaces\SessionInterface;
 
 /**
  * Scalar request state that may safely cross a redirect through session flash storage.
@@ -26,6 +27,20 @@ final class PreviousRequestState
             'errors' => $request->getPassErrors(),
             'notices' => $request->getPassNotices(),
         ];
+    }
+
+    /**
+     * Restore the state a redirect passed to this request, then consume it, so it reaches only this request.
+     *
+     * The session implementations in use do not delete a flash value when it is read.
+     */
+    public static function restoreFromSession(SessionInterface $session, RequestInterface $request): void {
+        $state = $session->getFlash(self::FLASH_KEY);
+        if ($state === null) {
+            return;
+        }
+        self::restore($request, $state);
+        $session->flash(self::FLASH_KEY, null);
     }
 
     public static function restore(RequestInterface $request, mixed $state): void {

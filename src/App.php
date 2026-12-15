@@ -313,8 +313,7 @@ class App
             }
             $this->request = $request;
 
-            $previousRequestState = $this->session->getFlash(PreviousRequestState::FLASH_KEY);
-            PreviousRequestState::restore($this->request, $previousRequestState);
+            PreviousRequestState::restoreFromSession($this->session, $this->request);
         }
         return $this->request;
     }

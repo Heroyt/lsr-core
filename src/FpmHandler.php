@@ -169,8 +169,7 @@ class FpmHandler
             $request = new Request($request); // Wrap the PSR-7 request into our Request class
         }
 
-        $previousRequestState = $this->session->getFlash(PreviousRequestState::FLASH_KEY);
-        PreviousRequestState::restore($request, $previousRequestState);
+        PreviousRequestState::restoreFromSession($this->session, $request);
 
         return $request;
     }

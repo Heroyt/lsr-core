@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace TestCases;
 
 use Lsr\Core\App;
+use Lsr\Core\FpmHandler;
+use Lsr\Core\PreviousRequestState;
+use Lsr\Core\Requests\Request;
 use Lsr\Core\Session;
+use Lsr\Interfaces\RequestFactoryInterface;
 use Lsr\Interfaces\RequestInterface;
+use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
@@ -70,6 +75,35 @@ final class SessionWorkerLifecycleTest extends TestCase
         $session->init();
         self::assertNull($session->get('usr'));
         $session->close();
+    }
+
+    public function test_redirect_state_reaches_only_the_next_request(): void {
+        $session = new Session($this->directory);
+        $sessionId = $this->signIn($session, 'alice');
+
+        // A form submit redirects with a validation error.
+        $this->startRequest(['SESSID' => $sessionId]);
+        $session->init();
+        $source = new Request(new ServerRequest('POST', '/submit'));
+        $source->addPassError('validation error');
+        $session->flash(PreviousRequestState::FLASH_KEY, PreviousRequestState::capture($source));
+        $session->close();
+
+        self::assertSame(['validation error'], $this->restoredErrors($session, $sessionId));
+        self::assertSame([], $this->restoredErrors($session, $sessionId));
+    }
+
+    /**
+     * @return string[]
+     */
+    private function restoredErrors(Session $session, string $sessionId): array {
+        $this->startRequest(['SESSID' => $sessionId]);
+        $session->init();
+        $factory = $this->createStub(RequestFactoryInterface::class);
+        $factory->method('getHttpRequest')->willReturn(new Request(new ServerRequest('GET', '/form')));
+        $request = new FpmHandler($factory, $session)->createRequest();
+        $session->close();
+        return $request->getErrors();
     }
 
     private function signIn(Session $session, string $user): string {
