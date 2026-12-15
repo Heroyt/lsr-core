@@ -197,6 +197,10 @@ class Session implements SessionInterface, SessionStorage
             $this->status = PHP_SESSION_NONE;
             return;
         }
+        if ($this->data === null) {
+            // The request never read the session: keep its stored data instead of saving nothing over it.
+            $this->loadSessionData();
+        }
         $this->saveSessionData();
         $this->sessionId = null;
         $this->data = null;
@@ -283,7 +287,7 @@ class Session implements SessionInterface, SessionStorage
      * @inheritDoc
      */
     public function clear(): void {
-        $this->data = null;
+        $this->data = [];
     }
 
     /**
