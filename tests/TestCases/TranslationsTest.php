@@ -116,6 +116,22 @@ class TranslationsTest extends TestCase
         self::assertFalse($translations->supportsLanguage('de'));
     }
 
+    public function test_language_id_is_the_short_id_whichever_spelling_selected_it(): void {
+        $translations = new Translations(
+            new Config(sys_get_temp_dir()),
+            defaultLang: 'cs_CZ',
+            supportedLanguages: ['cs_CZ', 'en_GB'],
+        );
+
+        self::assertSame(['cs', 'cs_CZ'], [$translations->getLanguage()->id, $translations->getLang()]);
+        $translations->setLang('cs');
+        self::assertSame(['cs', 'cs_CZ'], [$translations->getLanguage()->id, $translations->getLang()]);
+        $translations->setLang('en_US');
+        self::assertSame(['en', 'en_GB'], [$translations->getLanguage()->id, $translations->getLang()]);
+        $translations->setLang('cs_CZ');
+        self::assertSame(['cs', 'cs_CZ'], [$translations->getLanguage()->id, $translations->getLang()]);
+    }
+
     public function test_unsupported_language_keeps_the_core_exception_type_and_active_language(): void {
         try {
             $this->translations->setLang('de');
