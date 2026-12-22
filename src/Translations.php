@@ -38,6 +38,9 @@ class Translations implements Translator
 
     private PoLoader $poLoader;
 
+    /** @var array<string,Language> */
+    private array $languagesById = [];
+
     /** @var array<string,array<string,\Gettext\Translations>> */
     private array $translations = [];
     private bool $loadedAllTranslations = false;
@@ -133,8 +136,15 @@ class Translations implements Translator
         return $this->localization->supports($lang);
     }
 
+    /**
+     * Get the active language. Its `id` is the short language identifier (ex. `cs`), whichever spelling was used
+     * to select it. The full locale (ex. `cs_CZ`) is {@see getLang()}.
+     */
     public function getLanguage(): Language {
-        return $this->localization->locale()->language;
+        $locale = $this->localization->locale();
+        return $this->languagesById[$locale->languageId] ??= (
+            Language::getById($locale->languageId) ?? $locale->language
+        );
     }
 
     /**
