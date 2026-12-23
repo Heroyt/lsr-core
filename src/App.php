@@ -26,6 +26,7 @@ use Lsr\Core\Menu\MenuItem;
 use Lsr\Core\Requests\Exceptions\RouteNotFoundException;
 use Lsr\Core\Requests\Request;
 use Lsr\Core\Requests\Response;
+use Lsr\Core\Requests\StaticFile;
 use Lsr\Core\Routing\Route;
 use Lsr\Core\Routing\Router;
 use Lsr\Exceptions\FileException;
@@ -681,11 +682,11 @@ class App
 
         // Serve static file
         // This is a fallback handler, because normally an HTTP server should handle static files.
-        if ($request instanceof Request && $request->isStaticFile()) {
-            header('Content-Type: ' . $request->getStaticFileMime());
-            $filePath = urldecode(ROOT . substr($request->getUri()->getPath(), 1));
-            readfile($filePath);
-            exit();
+        if ($request instanceof Request) {
+            $file = $request->getStaticFilePath();
+            if ($file !== null) {
+                return $this->sendStaticFile($file);
+            }
         }
 
         $route = $this->getRoute($params);
@@ -769,6 +770,29 @@ class App
             }
         }
         return DEFAULT_LANGUAGE;
+    }
+
+    /**
+     * Send a public file found by the request
+     *
+     * A long-running worker gets a response to send. Behind a web server the file is written directly and the script
+     * ends.
+     */
+    private function sendStaticFile(string $file): ResponseInterface {
+        $headers = StaticFile::headers($file);
+        if (PHP_SAPI === 'cli') {
+            $body = fopen($file, 'rb');
+            if ($body === false) {
+                throw new RuntimeException('Cannot read a static file.');
+            }
+            return new \Nyholm\Psr7\Response(200, $headers, $body);
+        }
+
+        foreach ($headers as $name => $value) {
+            header($name . ': ' . $value);
+        }
+        readfile($file);
+        exit();
     }
 
     /**
