@@ -16,6 +16,7 @@ use Lsr\Core\Routing\Exceptions\ModelNotFoundException as RouteModelNotFoundExce
 use Lsr\Core\Routing\Route;
 use Lsr\Enums\RequestMethod;
 use Lsr\Helpers\Tools\Strings;
+use Lsr\Interfaces\ControllerInterface;
 use Lsr\Interfaces\RequestInterface;
 use Lsr\Orm\Exceptions\ModelNotFoundException;
 use Lsr\Orm\Exceptions\ValidationException;
@@ -89,6 +90,12 @@ class RouteHandler implements RequestHandlerInterface
 
                 /** @var object $controller */
                 $controller = is_object($class) ? $class : $this->resolveService($class, 'controller');
+
+                // A long-running worker keeps one instance of each service. Each request runs on its own copy of the
+                // controller, which starts as it was constructed and injected.
+                if ($controller instanceof ControllerInterface) {
+                    $controller = clone $controller;
+                }
 
                 // Controller-wide middleware
                 if (isset($controller->middleware) && is_array($controller->middleware) && count(

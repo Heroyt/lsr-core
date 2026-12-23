@@ -6,6 +6,8 @@ namespace TestCases;
 
 use Lsr\Caching\Cache;
 use Lsr\Core\App;
+use Lsr\Core\Controllers\Controller;
+use Lsr\Core\Controllers\TemplateParameters;
 use Lsr\Core\Http\Lifecycle\RequestOperation;
 use Lsr\Core\Requests\Request;
 use Lsr\Core\RouteHandler;
@@ -13,6 +15,7 @@ use Lsr\Core\Routing\AliasRoute;
 use Lsr\Core\Routing\Route;
 use Lsr\Core\Routing\Router;
 use Lsr\Enums\RequestMethod;
+use Lsr\Interfaces\RequestInterface;
 use Lsr\Serializer\Mapper;
 use Nette\Caching\Storages\MemoryStorage;
 use Nette\DI\Container;
@@ -24,6 +27,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use ReflectionClass;
 use ReflectionProperty;
 use RuntimeException;
 
@@ -58,6 +62,93 @@ final class RouteHandlerTest extends TestCase
             array_column($hook->begun, 'operation'),
         );
         self::assertCount(2, $hook->completed);
+    }
+
+    public function test_each_request_runs_on_the_controller_as_constructed(): void {
+        $controller = new class extends Controller {
+            private ?string $remembered = null;
+
+            public function __construct() {
+                $this->params = ['constructed' => true];
+            }
+
+            public function init(RequestInterface $request): void {
+            }
+
+            public function show(): ResponseInterface {
+                assert(is_array($this->params));
+                $seen = implode(',', array_keys($this->params));
+                $this->params['added'] = true;
+                $remembered = $this->remembered ?? 'nothing';
+                $this->remembered = 'something';
+
+                return new Response(200, [], $seen . ';' . $remembered);
+            }
+        };
+        $route = Route::create(RequestMethod::GET, '/state', [$controller, 'show']);
+        $handler = new class (new Cache(new MemoryStorage(), debug: false), $this->createStub(Mapper::class)) extends RouteHandler {
+            protected function withCookies(ResponseInterface $response): ResponseInterface {
+                return $response;
+            }
+        };
+
+        $first = $handler->setRoute($route)->handle(new Request(new ServerRequest('GET', '/state')));
+        $second = $handler->setRoute($route)->handle(new Request(new ServerRequest('GET', '/state')));
+
+        self::assertSame('constructed;nothing', (string) $first->getBody());
+        self::assertSame('constructed;nothing', (string) $second->getBody());
+    }
+
+    #[BackupStaticProperties(true)]
+    public function test_a_lazily_created_controller_runs_on_a_copy_as_constructed(): void {
+        $controller = (new ReflectionClass(LazyRouteController::class))->newLazyGhost(
+            static function (LazyRouteController $controller): void {
+                $controller->__construct();
+            },
+        );
+        $container = new class ($controller) extends Container {
+            public function __construct(private readonly LazyRouteController $controller) {
+                parent::__construct();
+            }
+
+            public function getByType(string $type, bool $throw = true): ?object {
+                /** @phpstan-ignore return.type */
+                return $type === LazyRouteController::class ? $this->controller : parent::getByType($type, $throw);
+            }
+        };
+        (new ReflectionProperty(App::class, 'container'))->setValue(null, $container);
+        $route = Route::create(RequestMethod::GET, '/lazy', [LazyRouteController::class, 'show']);
+        $handler = new class (new Cache(new MemoryStorage(), debug: false), $this->createStub(Mapper::class)) extends RouteHandler {
+            protected function withCookies(ResponseInterface $response): ResponseInterface {
+                return $response;
+            }
+        };
+
+        $first = $handler->setRoute($route)->handle(new Request(new ServerRequest('GET', '/lazy')));
+        $second = $handler->setRoute($route)->handle(new Request(new ServerRequest('GET', '/lazy')));
+
+        self::assertSame('constructed;nothing', (string) $first->getBody());
+        self::assertSame('constructed;nothing', (string) $second->getBody());
+        self::assertSame([['constructed'], null], $controller->state());
+    }
+
+    public function test_a_copy_of_a_controller_has_its_own_parameters_object(): void {
+        $controller = new class extends Controller {
+            public function __construct() {
+                $this->params = new TemplateParameters();
+            }
+
+            public function parameters(): TemplateParameters {
+                assert($this->params instanceof TemplateParameters);
+
+                return $this->params;
+            }
+        };
+
+        $copy = clone $controller;
+        $copy->parameters()->errors = ['changed'];
+
+        self::assertSame([], $controller->parameters()->errors);
     }
 
     #[BackupStaticProperties(true)]

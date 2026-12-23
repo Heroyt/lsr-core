@@ -76,6 +76,18 @@ abstract class Controller implements ControllerInterface
     protected RequestInterface $request;
 
     /**
+     * Copy made for one request
+     *
+     * A parameters object created by the constructor is copied together with the controller. A subclass with its own
+     * __clone() has to call this one.
+     */
+    public function __clone() {
+        if (is_object($this->params)) {
+            $this->params = clone $this->params;
+        }
+    }
+
+    /**
      * Initialization function
      *
      * @param  RequestInterface  $request
