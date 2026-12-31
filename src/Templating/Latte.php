@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Lsr\Core\Templating;
 
+use Closure;
 use Latte\Engine;
-use Latte\Loaders\FileLoader;
+use Latte\Loader;
 use Latte\Loaders\StringLoader;
 use Latte\Sandbox\SecurityPolicy;
 use Lsr\Core\Controllers\TemplateParameters;
@@ -81,9 +82,9 @@ readonly class Latte implements ViewFactoryInterface
      * @throws TemplateDoesNotExistException
      */
     public function sandbox(string $template, array|TemplateParameters $params): void {
-        $this->engine->setSandboxMode();
-        $this->engine->render($this->getTemplate($template), $params);
-        $this->engine->setSandboxMode(false);
+        $this->inSandbox(function () use ($template, $params): void {
+            $this->engine->render($this->getTemplate($template), $params);
+        });
     }
 
     /**
@@ -96,10 +97,9 @@ readonly class Latte implements ViewFactoryInterface
      * @throws TemplateDoesNotExistException
      */
     public function sandboxToString(string $template, array|TemplateParameters $params): string {
-        $this->engine->setSandboxMode();
-        $return = $this->engine->renderToString($this->getTemplate($template), $params);
-        $this->engine->setSandboxMode(false);
-        return $return;
+        return $this->inSandbox(
+            fn (): string => $this->engine->renderToString($this->getTemplate($template), $params),
+        );
     }
 
     /**
@@ -111,11 +111,9 @@ readonly class Latte implements ViewFactoryInterface
      * @return void
      */
     public function sandboxFromString(string $latte, array|TemplateParameters $params): void {
-        $this->engine->setSandboxMode();
-        $this->engine->setLoader(new StringLoader());
-        $this->engine->render($latte, $params);
-        $this->engine->setLoader(new FileLoader());
-        $this->engine->setSandboxMode(false);
+        $this->inSandbox(function () use ($latte, $params): void {
+            $this->engine->render($latte, $params);
+        }, new StringLoader());
     }
 
     /**
@@ -127,12 +125,10 @@ readonly class Latte implements ViewFactoryInterface
      * @return string
      */
     public function sandboxFromStringToString(string $latte, array|TemplateParameters $params): string {
-        $this->engine->setSandboxMode();
-        $this->engine->setLoader(new StringLoader());
-        $return = $this->engine->renderToString($latte, $params);
-        $this->engine->setSandboxMode(false);
-        $this->engine->setLoader(new FileLoader());
-        return $return;
+        return $this->inSandbox(
+            fn (): string => $this->engine->renderToString($latte, $params),
+            new StringLoader(),
+        );
     }
 
     /**
@@ -142,6 +138,33 @@ readonly class Latte implements ViewFactoryInterface
     public function setLocale(?string $locale): static {
         $this->engine->setLocale($locale);
         return $this;
+    }
+
+    /**
+     * Renders with the engine in sandbox mode, and with another loader if one is given, then puts both back the way they
+     * were. The engine serves every later render of the process, and this one may throw or run inside another.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $render
+     *
+     * @return T
+     */
+    private function inSandbox(Closure $render, ?Loader $loader = null): mixed {
+        $previousLoader = $this->engine->getLoader();
+        // The policy is effective only in sandbox mode, which the engine does not tell otherwise
+        $wasSandboxed = $this->engine->getPolicy(true) !== null;
+
+        $this->engine->setSandboxMode();
+        if ($loader !== null) {
+            $this->engine->setLoader($loader);
+        }
+        try {
+            return $render();
+        } finally {
+            $this->engine->setLoader($previousLoader);
+            $this->engine->setSandboxMode($wasSandboxed);
+        }
     }
 
 }
