@@ -689,10 +689,17 @@ class App
             }
         }
 
-        $route = $this->getRoute($params);
+        try {
+            $route = $this->getRoute($params);
 
-        if ( ! isset($route)) {
-            throw new RouteNotFoundException($request);
+            if ( ! isset($route)) {
+                throw new RouteNotFoundException($request);
+            }
+        } catch (Throwable $exception) {
+            // The error page of an unmatched request is rendered by this process, and a long-running worker still has
+            // the language of the request before.
+            $this->translations->setLang($this->getDesiredLanguageCode());
+            throw $exception;
         }
 
         foreach ($params as $key => $value) {
@@ -763,6 +770,7 @@ class App
                 $info = explode(';', $value);
                 $languages = explode(',', $info[0]);
                 foreach ($languages as $language) {
+                    $language = trim($language);
                     if ($this->isSupportedLanguage($language)) {
                         return $language;
                     }
@@ -803,12 +811,8 @@ class App
      * @return bool
      */
     protected function isSupportedLanguage(string $language): bool {
-        preg_match('/([a-z]{2})[\-_]?/', $language, $matches);
-        if ( ! isset($matches[1])) {
-            return false;
-        }
-        $id = $matches[1];
-        return isset($this->translations->supportedLanguages[$id]);
+        // Decided by the parsed code, the way setLang() reads it: what only starts like a language is not one
+        return $this->translations->supportsLanguage($language);
     }
 
     public function getAppName(): string {
