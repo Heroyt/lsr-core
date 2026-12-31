@@ -689,10 +689,17 @@ class App
             }
         }
 
-        $route = $this->getRoute($params);
+        try {
+            $route = $this->getRoute($params);
 
-        if ( ! isset($route)) {
-            throw new RouteNotFoundException($request);
+            if ( ! isset($route)) {
+                throw new RouteNotFoundException($request);
+            }
+        } catch (Throwable $exception) {
+            // The error page of an unmatched request is rendered by this process, and a long-running worker still has
+            // the language of the request before.
+            $this->translations->setLang($this->getDesiredLanguageCode());
+            throw $exception;
         }
 
         foreach ($params as $key => $value) {
