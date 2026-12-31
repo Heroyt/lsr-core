@@ -770,6 +770,7 @@ class App
                 $info = explode(';', $value);
                 $languages = explode(',', $info[0]);
                 foreach ($languages as $language) {
+                    $language = trim($language);
                     if ($this->isSupportedLanguage($language)) {
                         return $language;
                     }
@@ -810,12 +811,8 @@ class App
      * @return bool
      */
     protected function isSupportedLanguage(string $language): bool {
-        preg_match('/([a-z]{2})[\-_]?/', $language, $matches);
-        if ( ! isset($matches[1])) {
-            return false;
-        }
-        $id = $matches[1];
-        return isset($this->translations->supportedLanguages[$id]);
+        // Decided by the parsed code, the way setLang() reads it: what only starts like a language is not one
+        return $this->translations->supportsLanguage($language);
     }
 
     public function getAppName(): string {
